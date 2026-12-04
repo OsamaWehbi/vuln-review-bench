@@ -272,7 +272,7 @@ def test_retries_and_failures_are_reported(tmp_path, capsys):
         out = tmp_path / "r.jsonl"
         args = ["review", "--endpoint", endpoint, "--model", "m", "--case", "py-sqli-search", "--out", str(out)]
         assert cli.main(args) == 1
-        assert "py-sqli-search: HTTP 404" in capsys.readouterr().err
+        assert "[1/1] py-sqli-search: failed: HTTP 404" in capsys.readouterr().err
     finally:
         server.shutdown()
         server.server_close()

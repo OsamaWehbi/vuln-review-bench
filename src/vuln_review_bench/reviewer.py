@@ -6,6 +6,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -104,12 +105,23 @@ def review(case: Case, cfg: ReviewerConfig) -> dict[str, Any]:
     return {"id": case.id, "findings": parse_json_findings(text)}
 
 
-def run(cases: list[Case], cfg: ReviewerConfig) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Review each case. Returns the results and, separately, the cases the endpoint failed on."""
+def run(
+    cases: list[Case], cfg: ReviewerConfig, on_result: Callable[[str, dict[str, Any] | None, str], None] | None = None
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Review each case. Returns the results and, separately, the cases the endpoint failed on.
+
+    on_result, if given, is called after each case with (case id, result or None, error message or "").
+    """
     results, failed = [], {}
     for case in cases:
         try:
-            results.append(review(case, cfg))
+            result = review(case, cfg)
         except EndpointError as exc:
             failed[case.id] = str(exc)
+            if on_result:
+                on_result(case.id, None, str(exc))
+            continue
+        results.append(result)
+        if on_result:
+            on_result(case.id, result, "")
     return results, failed

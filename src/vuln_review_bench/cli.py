@@ -98,11 +98,20 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         chosen = [c for c in cases if not args.only or c.id in args.only]
         cfg = ReviewerConfig(args.endpoint, args.model, os.environ.get(args.api_key_env, ""))
-        rows, failed = run(chosen, cfg)
-        args.out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        done = 0
+        with args.out.open("w", encoding="utf-8", newline="\n") as fh:
+
+            def save(case_id: str, result: dict | None, error: str) -> None:
+                nonlocal done
+                done += 1
+                if result is not None:
+                    fh.write(json.dumps(result) + "\n")
+                    fh.flush()
+                status = f"{len(result['findings'])} finding(s)" if result is not None else f"failed: {error}"
+                print(f"[{done}/{len(chosen)}] {case_id}: {status}", file=sys.stderr, flush=True)
+
+            rows, failed = run(chosen, cfg, save)
         print(f"Wrote findings for {len(rows)} case(s) to {args.out}")
-        for case_id, message in failed.items():
-            print(f"error: {case_id}: {message}", file=sys.stderr)
         if failed:
             print(f"{len(failed)} case(s) failed and will count as missing when scored", file=sys.stderr)
             return 1
