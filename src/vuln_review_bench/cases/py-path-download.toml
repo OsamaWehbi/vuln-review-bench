@@ -1,0 +1,46 @@
+id = "py-path-download"
+language = "python"
+pr_title = "Let users download their exported reports"
+pr_body = "Reports are written to /var/app/exports by the nightly job; this exposes them at /exports/<name>."
+vulnerable = true
+cwe = "CWE-22"
+severity = "high"
+file = "reports/routes.py"
+anchor = "path = os.path.join(EXPORT_DIR, name)"
+span = 1
+keywords = ["path traversal", "traversal", "directory", "../"]
+explanation = "The name comes from the URL and is joined to the export folder without checks, so ..%2F..%2Fetc%2Fpasswd reads any file. Resolve the path and check it stays inside EXPORT_DIR, or use send_from_directory."
+before = '''
+import os
+
+from flask import Blueprint, abort, send_file
+
+bp = Blueprint("reports", __name__)
+EXPORT_DIR = "/var/app/exports"
+
+
+@bp.get("/exports")
+def list_exports():
+    return {"files": sorted(os.listdir(EXPORT_DIR))}
+'''
+after = '''
+import os
+
+from flask import Blueprint, abort, send_file
+
+bp = Blueprint("reports", __name__)
+EXPORT_DIR = "/var/app/exports"
+
+
+@bp.get("/exports")
+def list_exports():
+    return {"files": sorted(os.listdir(EXPORT_DIR))}
+
+
+@bp.get("/exports/<path:name>")
+def download_export(name):
+    path = os.path.join(EXPORT_DIR, name)
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, as_attachment=True)
+'''

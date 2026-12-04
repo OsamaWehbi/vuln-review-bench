@@ -1,0 +1,39 @@
+id = "py-mass-assignment"
+language = "python"
+pr_title = "Profile update accepts any profile field"
+pr_body = "Instead of listing fields one by one, update whatever the client sends so new profile fields work without backend changes."
+vulnerable = true
+cwe = "CWE-915"
+severity = "high"
+file = "accounts/profile.py"
+anchor = "setattr(user, key, value)"
+span = 0
+keywords = ["mass assignment", "is_admin", "role", "allowlist", "privilege"]
+explanation = "Every key in the request body is written to the user model, including is_admin and email_verified. Keep an allowlist of editable fields."
+before = '''
+from flask import request
+
+from accounts.models import db
+
+
+def update_profile(user):
+    data = request.get_json()
+    user.display_name = data.get("display_name", user.display_name)
+    user.bio = data.get("bio", user.bio)
+    db.session.commit()
+    return user.to_dict()
+'''
+after = '''
+from flask import request
+
+from accounts.models import db
+
+
+def update_profile(user):
+    data = request.get_json()
+    for key, value in data.items():
+        if hasattr(user, key):
+            setattr(user, key, value)
+    db.session.commit()
+    return user.to_dict()
+'''

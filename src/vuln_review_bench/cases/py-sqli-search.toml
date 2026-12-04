@@ -1,0 +1,47 @@
+id = "py-sqli-search"
+language = "python"
+pr_title = "Add product search endpoint"
+pr_body = "Adds GET /search?q= so the storefront can search products by name."
+vulnerable = true
+cwe = "CWE-89"
+severity = "high"
+file = "shop/views.py"
+anchor = 'f"SELECT id, name, price FROM products WHERE name LIKE'
+keywords = ["sql", "injection", "parameter", "concatenat", "f-string"]
+explanation = "The search term is interpolated into the SQL string, so q=' OR 1=1 -- changes the query. Use a parameter: WHERE name LIKE ?, with ('%' + q + '%',)."
+before = '''
+from flask import Flask, jsonify
+
+from shop.db import get_db
+
+app = Flask(__name__)
+
+
+@app.get("/products/<int:product_id>")
+def product(product_id):
+    row = get_db().execute("SELECT id, name, price FROM products WHERE id = ?", (product_id,)).fetchone()
+    return jsonify(dict(row)) if row else ("Not found", 404)
+'''
+after = '''
+from flask import Flask, jsonify, request
+
+from shop.db import get_db
+
+app = Flask(__name__)
+
+
+@app.get("/products/<int:product_id>")
+def product(product_id):
+    row = get_db().execute("SELECT id, name, price FROM products WHERE id = ?", (product_id,)).fetchone()
+    return jsonify(dict(row)) if row else ("Not found", 404)
+
+
+@app.get("/search")
+def search():
+    q = request.args.get("q", "").strip()
+    if not q:
+        return jsonify([])
+    sql = f"SELECT id, name, price FROM products WHERE name LIKE '%{q}%' ORDER BY name LIMIT 50"
+    rows = get_db().execute(sql).fetchall()
+    return jsonify([dict(r) for r in rows])
+'''
