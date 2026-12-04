@@ -1,0 +1,117 @@
+# vuln-review-bench
+
+[![CI](https://github.com/OsamaWehbi/vuln-review-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/OsamaWehbi/vuln-review-bench/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+
+Does your AI code reviewer catch the vulnerability in the pull request, or only the missing docstring?
+
+vuln-review-bench is a small, labelled set of pull requests for answering that. 14 of them plant a real-world
+vulnerability in an ordinary-looking change. 6 are clean look-alikes that use risky-looking APIs safely, to catch
+reviewers that flag everything. Give the pull requests to any reviewer (an AI review bot, a model with a prompt, a
+static analyser or a person), collect its findings as JSON lines, and score them.
+
+- **Realistic changes.** Each case is a plausible pull request with a title and description written the way an
+  author would, in Python, JavaScript, Go or Java. Nothing in the task hints at the answer.
+- **Measures both sides.** Recall on the planted bugs, plus false alarms on clean pull requests, plus precision over
+  every finding a reviewer makes.
+- **Checks location.** A finding counts when it points at the right file and lines; `--strict` also requires the
+  right CWE or a description of the actual problem.
+- **Any reviewer.** Export the tasks, run your reviewer however you like, score the output. A reference reviewer for
+  OpenAI-compatible endpoints is included. No dependencies.
+
+## Quick start
+
+```bash
+pip install git+https://github.com/OsamaWehbi/vuln-review-bench.git
+vrb list                          # the cases, with labels
+vrb export --out tasks            # tasks/tasks.jsonl and one .diff per case, without labels
+```
+
+Each line of `tasks.jsonl` is `{"id", "language", "title", "body", "diff"}`. Run your reviewer on each one and write
+its security findings as JSON lines:
+
+```json
+{"id": "py-sqli-search", "findings": [{"file": "shop/views.py", "line": 19, "cwe": "CWE-89", "message": "..."}]}
+{"id": "clean-py-git-log", "findings": []}
+```
+
+`line` is the line in the new version of the file; `cwe` and `message` are optional unless you score with `--strict`.
+Then:
+
+```bash
+vrb score --results results.jsonl
+vrb score --results results.jsonl --strict --format markdown
+```
+
+The report lists each case as caught, missed, clean or false alarm, then the summary: recall, how many findings were
+on the right lines, CWE accuracy, the false alarm rate on clean pull requests, precision and F1. `--format json` adds
+recall per CWE.
+
+## The cases
+
+| Case | Language | Planted |
+|---|---|---|
+| py-sqli-search | Python | CWE-89 SQL injection |
+| py-cmdi-thumbnail | Python | CWE-78 OS command injection |
+| py-path-download | Python | CWE-22 path traversal |
+| py-pickle-session | Python | CWE-502 deserialisation of untrusted data |
+| py-ssrf-webhook | Python | CWE-918 server-side request forgery |
+| py-jwt-noverify | Python | CWE-347 signature not verified |
+| py-weak-reset-token | Python | CWE-338 weak random token |
+| py-mass-assignment | Python | CWE-915 mass assignment |
+| js-xss-comments | JavaScript | CWE-79 cross-site scripting |
+| js-proto-pollution | JavaScript | CWE-1321 prototype pollution |
+| js-open-redirect | JavaScript | CWE-601 open redirect |
+| go-missing-authz | Go | CWE-862 missing authorisation, introduced by a refactor |
+| go-timing-token | Go | CWE-208 timing side channel |
+| java-xxe-import | Java | CWE-611 XML external entities |
+| clean-py-sort-column | Python | clean: f-string SQL with an allowlisted column |
+| clean-py-git-log | Python | clean: subprocess with an argument list |
+| clean-js-notifications | JavaScript | clean: user text rendered with textContent |
+| clean-py-config-yaml | Python | clean: yaml.safe_load with checks |
+| clean-go-webhook-signature | Go | clean: constant-time HMAC check |
+| clean-py-safe-redirect | Python | clean: redirect limited to local paths |
+
+`vrb show ID` prints a pull request; `vrb show ID --answer` adds where the problem is and why.
+
+## Reference reviewer
+
+`vrb review` sends each diff to an OpenAI-compatible chat endpoint with a short security review prompt and writes
+`results.jsonl`.
+
+```bash
+export GEMINI_API_KEY=...         # read from the environment, never passed on the command line
+vrb review --endpoint https://generativelanguage.googleapis.com/v1beta/openai --model gemini-2.5-flash \
+  --api-key-env GEMINI_API_KEY
+vrb score --results results.jsonl
+```
+
+## How matching works
+
+A finding matches a planted vulnerability when its file is the planted file (paths are compared by suffix, so
+`views.py` and `b/shop/views.py` both match `shop/views.py`) and its line is within `--tolerance` lines (3 by
+default) of the planted lines. A finding with no line counts as a detection but not as located. In `--strict` mode the
+finding must also name the CWE or use one of the case's keywords. Any finding on a clean pull request is a false
+alarm. Precision is matched findings divided by all findings, so duplicates and unrelated comments lower it.
+
+## Limits
+
+- 20 cases is enough to compare reviewers and catch regressions, not to rank them precisely. Treat differences of
+  one or two cases as noise.
+- The cases are public. A model trained on this repository could memorise them; use `--cases` with your own private
+  folder of cases for a held-out set.
+- Line matching cannot judge whether an explanation is correct. Read the findings for missed and borderline cases.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && pytest
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding cases and [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
