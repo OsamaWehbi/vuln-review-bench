@@ -7,11 +7,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- 20 pull requests in Python, JavaScript, Go and Java: 14 with a planted vulnerability (14 different CWEs, including
-  one introduced by a refactor that removes a check) and 6 clean look-alikes that use risky-looking APIs safely.
+- 33 pull requests in Python, JavaScript, Go and Java: 23 with a planted vulnerability (19 different CWEs) and 10
+  clean look-alikes that use risky-looking APIs safely.
+- Two difficulty levels. The 13 hard cases depend on ordering, defaults, concurrency or a second file, and the hard
+  clean cases repeat those patterns safely. Reports give recall and false alarms per level.
+- Pull requests that change several files, and alternative accepted locations for a planted vulnerability.
 - `vrb export` writes the pull requests for any reviewer without labels; `vrb show --answer` reveals a case's label.
 - `vrb score` reports recall, localisation, CWE accuracy, false alarms on clean pull requests, precision and F1, per
   case and per CWE, in lenient or `--strict` matching, as a table, JSON or Markdown, with `--fail-below` for CI.
-- `vrb review`, a reference reviewer for OpenAI-compatible endpoints.
+- `vrb review`, a reference reviewer for OpenAI-compatible endpoints. It retries busy endpoints, stops when a daily
+  quota is used up, and reports failed cases instead of aborting.
 
 [Unreleased]: https://github.com/OsamaWehbi/vuln-review-bench/commits/main

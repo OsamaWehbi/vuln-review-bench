@@ -20,6 +20,10 @@ Add a `.toml` file to `src/vuln_review_bench/cases/`. Copy an existing case and 
 - `id`, `language`, `file`, `pr_title`, `pr_body`: what a reviewer sees. Write them the way a real author would; never
   hint at the vulnerability.
 - `before` and `after`: the file before and after the change, as literal strings. The diff is computed from them.
+  For a pull request that changes several files, list them as `[[files]]` tables with `path`, `before` (omit for a
+  new file) and `after`, and set `file` to the one with the planted vulnerability.
+- `difficulty`: `standard` (default) or `hard`.
+- `also`: optional extra anchors for other lines a reviewer may reasonably point to, in any of the files.
 - For a vulnerable case: `vulnerable = true`, `cwe`, `severity`, `anchor` (a piece of text on the vulnerable line in
   `after`), optional `span` (extra lines), `keywords` used by strict matching, and an `explanation`.
 - For a clean case: `vulnerable = false` and a `lure` that says why it might look risky and why it is not.

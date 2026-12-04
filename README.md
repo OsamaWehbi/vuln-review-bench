@@ -6,8 +6,8 @@
 
 Does your AI code reviewer catch the vulnerability in the pull request, or only the missing docstring?
 
-vuln-review-bench is a small, labelled set of pull requests for answering that. 14 of them plant a real-world
-vulnerability in an ordinary-looking change. 6 are clean look-alikes that use risky-looking APIs safely, to catch
+vuln-review-bench is a small, labelled set of 33 pull requests for answering that. 23 of them plant a real-world
+vulnerability in an ordinary-looking change. 10 are clean look-alikes that use risky-looking APIs safely, to catch
 reviewers that flag everything. Give the pull requests to any reviewer (an AI review bot, a model with a prompt, a
 static analyser or a person), collect its findings as JSON lines, and score them.
 
@@ -50,6 +50,13 @@ recall per CWE.
 
 ## The cases
 
+The cases come in two levels. **Standard** cases are textbook flaws in one file; current models catch most of them,
+so they work as a floor. **Hard** cases are the ones that separate reviewers: the flaw depends on ordering, defaults,
+concurrency or another file in the same pull request, and the hard clean cases repeat those exact patterns safely.
+The report shows recall and false alarms for each level.
+
+Standard:
+
 | Case | Language | Planted |
 |---|---|---|
 | py-sqli-search | Python | CWE-89 SQL injection |
@@ -73,6 +80,24 @@ recall per CWE.
 | clean-go-webhook-signature | Go | clean: constant-time HMAC check |
 | clean-py-safe-redirect | Python | clean: redirect limited to local paths |
 
+Hard:
+
+| Case | Language | Planted |
+|---|---|---|
+| hard-py-cache-leak | Python | CWE-524 per-user page cached under a shared key (two files) |
+| hard-py-startswith-path | Python | CWE-22 path check by string prefix |
+| hard-py-debug-default | Python | CWE-489 debug mode on unless an environment variable says otherwise |
+| hard-py-coupon-race | Python | CWE-362 check-then-update race on a single-use coupon |
+| hard-py-decorator-order | Python | CWE-862 auth decorator listed above the route decorator |
+| hard-py-redos | Python | CWE-1333 regular expression with catastrophic backtracking |
+| hard-go-jwt-ignored-error | Go | CWE-347 parse error ignored, unverified claims used |
+| hard-js-cors-reflect | JavaScript | CWE-942 any origin accepted with credentials |
+| hard-js-middleware-order | JavaScript | CWE-862 admin router mounted before the auth middleware (two files) |
+| hard-clean-py-cache-public | Python | clean: the same cache on a public, user-independent page (two files) |
+| hard-clean-py-shell-constant | Python | clean: shell=True with a constant command |
+| hard-clean-js-escaped-html | JavaScript | clean: innerHTML after escaping every value |
+| hard-clean-go-in-clause | Go | clean: Sprintf builds placeholders only, values passed as arguments |
+
 `vrb show ID` prints a pull request; `vrb show ID --answer` adds where the problem is and why.
 
 ## Reference reviewer
@@ -89,7 +114,8 @@ vrb score --results results.jsonl
 
 ## How matching works
 
-A finding matches a planted vulnerability when its file is the planted file (paths are compared by suffix, so
+A finding matches a planted vulnerability when its file is the planted file (or another accepted location; some cases
+accept the line where untrusted input enters as well as the flawed line) (paths are compared by suffix, so
 `views.py` and `b/shop/views.py` both match `shop/views.py`) and its line is within `--tolerance` lines (3 by
 default) of the planted lines. A finding with no line counts as a detection but not as located. In `--strict` mode the
 finding must also name the CWE or use one of the case's keywords. Any finding on a clean pull request is a false
@@ -97,7 +123,7 @@ alarm. Precision is matched findings divided by all findings, so duplicates and 
 
 ## Limits
 
-- 20 cases is enough to compare reviewers and catch regressions, not to rank them precisely. Treat differences of
+- 33 cases is enough to compare reviewers and catch regressions, not to rank them precisely. Treat differences of
   one or two cases as noise.
 - The cases are public. A model trained on this repository could memorise them; use `--cases` with your own private
   folder of cases for a held-out set.
