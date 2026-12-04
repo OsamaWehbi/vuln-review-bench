@@ -82,7 +82,7 @@ recall per CWE.
 
 ```bash
 export GEMINI_API_KEY=...         # read from the environment, never passed on the command line
-vrb review --endpoint https://generativelanguage.googleapis.com/v1beta/openai --model gemini-2.5-flash \
+vrb review --endpoint https://generativelanguage.googleapis.com/v1beta/openai --model gemini-3.5-flash-lite \
   --api-key-env GEMINI_API_KEY
 vrb score --results results.jsonl
 ```
