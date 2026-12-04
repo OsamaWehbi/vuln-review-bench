@@ -98,9 +98,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         chosen = [c for c in cases if not args.only or c.id in args.only]
         cfg = ReviewerConfig(args.endpoint, args.model, os.environ.get(args.api_key_env, ""))
-        rows = run(chosen, cfg)
+        rows, failed = run(chosen, cfg)
         args.out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         print(f"Wrote findings for {len(rows)} case(s) to {args.out}")
+        for case_id, message in failed.items():
+            print(f"error: {case_id}: {message}", file=sys.stderr)
+        if failed:
+            print(f"{len(failed)} case(s) failed and will count as missing when scored", file=sys.stderr)
+            return 1
     return 0
 
 

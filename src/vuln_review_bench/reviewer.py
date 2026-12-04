@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
@@ -34,11 +36,36 @@ class ReviewerConfig:
     api_key: str = ""
     timeout: float = 120.0
     temperature: float = 0.0
+    retries: int = 4
+    retry_wait: float = 5.0
+
+
+class EndpointError(RuntimeError):
+    """The model endpoint refused or failed a request, after any retries."""
+
+
+RETRY_STATUS = {429, 500, 502, 503, 504}
+MAX_RETRY_DELAY = 120.0
 
 
 def prompt_for(case: Case) -> str:
     task = case.task()
     return PROMPT.replace("{title}", task["title"]).replace("{body}", task["body"]).replace("{diff}", task["diff"])
+
+
+def _error_message(exc: urllib.error.HTTPError) -> tuple[str, float]:
+    """The provider's error message, and how long it asks us to wait before retrying (0 if it does not say)."""
+    try:
+        body = json.loads(exc.read().decode("utf-8", "replace"))
+        body = body[0] if isinstance(body, list) and body else body
+        error = body["error"]
+        delay = 0.0
+        for detail in error.get("details", []):
+            if isinstance(detail, dict) and str(detail.get("retryDelay", "")).endswith("s"):
+                delay = float(detail["retryDelay"][:-1])
+        return f"HTTP {exc.code}: {error['message'].splitlines()[0]}", delay
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return f"HTTP {exc.code}: {exc.reason}", 0.0
 
 
 def _post(cfg: ReviewerConfig, payload: dict[str, Any]) -> dict[str, Any]:
@@ -48,9 +75,22 @@ def _post(cfg: ReviewerConfig, payload: dict[str, Any]) -> dict[str, Any]:
     headers = {"Content-Type": "application/json"}
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
-    req = urllib.request.Request(url, json.dumps(payload).encode(), headers, method="POST")
-    with urllib.request.urlopen(req, timeout=cfg.timeout) as resp:  # nosec B310
-        return json.loads(resp.read().decode("utf-8"))
+    data = json.dumps(payload).encode()
+    for attempt in range(cfg.retries + 1):
+        req = urllib.request.Request(url, data, headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=cfg.timeout) as resp:  # nosec B310
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            message, delay = _error_message(exc)
+            if exc.code not in RETRY_STATUS or delay > MAX_RETRY_DELAY:
+                # A long requested delay means a daily quota is used up; retrying now only wastes time.
+                raise EndpointError(message) from exc
+        except (TimeoutError, urllib.error.URLError) as exc:
+            message = f"request failed: {exc}"
+        if attempt < cfg.retries:
+            time.sleep(cfg.retry_wait * 2**attempt)
+    raise EndpointError(message)
 
 
 def review(case: Case, cfg: ReviewerConfig) -> dict[str, Any]:
@@ -64,5 +104,12 @@ def review(case: Case, cfg: ReviewerConfig) -> dict[str, Any]:
     return {"id": case.id, "findings": parse_json_findings(text)}
 
 
-def run(cases: list[Case], cfg: ReviewerConfig) -> list[dict[str, Any]]:
-    return [review(c, cfg) for c in cases]
+def run(cases: list[Case], cfg: ReviewerConfig) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Review each case. Returns the results and, separately, the cases the endpoint failed on."""
+    results, failed = [], {}
+    for case in cases:
+        try:
+            results.append(review(case, cfg))
+        except EndpointError as exc:
+            failed[case.id] = str(exc)
+    return results, failed
