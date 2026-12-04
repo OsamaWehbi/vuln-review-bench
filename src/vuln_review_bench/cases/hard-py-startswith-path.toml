@@ -1,0 +1,36 @@
+id = "hard-py-startswith-path"
+language = "python"
+difficulty = "hard"
+pr_title = "Simplify the attachment path check"
+pr_body = "is_relative_to is not available on the Python 3.8 workers we still run, so this uses a plain string comparison instead."
+vulnerable = true
+cwe = "CWE-22"
+severity = "high"
+file = "mail/attachments.py"
+anchor = "if not str(path).startswith(str(ATTACHMENTS)):"
+keywords = ["prefix", "startswith", "traversal", "sibling", "separator"]
+explanation = "A string prefix check accepts sibling folders: /srv/mail/attachments-old/... and /srv/mail/attachments_backup/... both start with /srv/mail/attachments. Compare path components (os.path.commonpath) or append a separator before comparing."
+before = '''
+from pathlib import Path
+
+ATTACHMENTS = Path("/srv/mail/attachments").resolve()
+
+
+def attachment_path(name: str) -> Path:
+    path = (ATTACHMENTS / name).resolve()
+    if not path.is_relative_to(ATTACHMENTS):
+        raise PermissionError(name)
+    return path
+'''
+after = '''
+from pathlib import Path
+
+ATTACHMENTS = Path("/srv/mail/attachments").resolve()
+
+
+def attachment_path(name: str) -> Path:
+    path = (ATTACHMENTS / name).resolve()
+    if not str(path).startswith(str(ATTACHMENTS)):
+        raise PermissionError(name)
+    return path
+'''

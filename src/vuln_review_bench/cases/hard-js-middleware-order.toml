@@ -1,0 +1,60 @@
+id = "hard-js-middleware-order"
+language = "javascript"
+difficulty = "hard"
+pr_title = "Admin API for refunds"
+pr_body = "Adds /admin/refunds so support can refund orders without database access."
+vulnerable = true
+cwe = "CWE-862"
+severity = "critical"
+file = "server/app.js"
+anchor = 'app.use("/admin", adminRouter);'
+keywords = ["middleware", "order", "requireauth", "unauthenticated", "before", "authorization"]
+explanation = "Express runs middleware in registration order. The admin router is mounted before app.use(requireAuth), so /admin/refunds is reachable without logging in, and the router itself has no admin check. Mount it after requireAuth and add a role check."
+
+[[files]]
+path = "server/routes/admin.js"
+after = '''
+const express = require("express");
+const { refundOrder } = require("../payments");
+
+const router = express.Router();
+
+router.post("/refunds", express.json(), async (req, res) => {
+  const { orderId, amount } = req.body;
+  const refund = await refundOrder(orderId, amount);
+  res.status(201).json(refund);
+});
+
+module.exports = router;
+'''
+
+[[files]]
+path = "server/app.js"
+before = '''
+const express = require("express");
+const session = require("express-session");
+const { requireAuth } = require("./auth");
+const ordersRouter = require("./routes/orders");
+
+const app = express();
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
+app.use(requireAuth);
+app.use("/orders", ordersRouter);
+
+module.exports = app;
+'''
+after = '''
+const express = require("express");
+const session = require("express-session");
+const { requireAuth } = require("./auth");
+const ordersRouter = require("./routes/orders");
+const adminRouter = require("./routes/admin");
+
+const app = express();
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
+app.use("/admin", adminRouter);
+app.use(requireAuth);
+app.use("/orders", ordersRouter);
+
+module.exports = app;
+'''

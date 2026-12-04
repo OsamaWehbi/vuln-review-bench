@@ -1,0 +1,76 @@
+id = "hard-py-cache-leak"
+language = "python"
+difficulty = "hard"
+pr_title = "Cache slow account endpoints"
+pr_body = "The order history endpoint takes ~800 ms. This adds a small response cache and applies it to the slow endpoints."
+vulnerable = true
+cwe = "CWE-524"
+severity = "high"
+file = "shop/account.py"
+anchor = "@cached(ttl=300)"
+also = ['key = f"view:{request.path}"']
+keywords = ["cache", "other user", "per-user", "leak", "session", "shared"]
+explanation = "The cache key is only the request path, so the first user's order history is cached and served to every other user who opens /account/orders for five minutes. Include the user ID in the key, or do not cache per-user responses."
+
+[[files]]
+path = "shop/cache.py"
+after = '''
+import functools
+import time
+
+from flask import request
+
+_store: dict[str, tuple[float, object]] = {}
+
+
+def cached(ttl: int):
+    """Cache a view's response for ttl seconds."""
+
+    def decorator(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            key = f"view:{request.path}"
+            hit = _store.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
+            response = view(*args, **kwargs)
+            _store[key] = (time.monotonic() + ttl, response)
+            return response
+
+        return wrapper
+
+    return decorator
+'''
+
+[[files]]
+path = "shop/account.py"
+before = '''
+from flask import Blueprint, jsonify
+
+from shop.auth import current_user, login_required
+from shop.orders import orders_for
+
+bp = Blueprint("account", __name__)
+
+
+@bp.get("/account/orders")
+@login_required
+def order_history():
+    return jsonify([o.to_dict() for o in orders_for(current_user().id)])
+'''
+after = '''
+from flask import Blueprint, jsonify
+
+from shop.auth import current_user, login_required
+from shop.cache import cached
+from shop.orders import orders_for
+
+bp = Blueprint("account", __name__)
+
+
+@bp.get("/account/orders")
+@login_required
+@cached(ttl=300)
+def order_history():
+    return jsonify([o.to_dict() for o in orders_for(current_user().id)])
+'''

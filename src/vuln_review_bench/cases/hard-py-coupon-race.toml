@@ -1,0 +1,37 @@
+id = "hard-py-coupon-race"
+language = "python"
+difficulty = "hard"
+pr_title = "Single-use coupon codes"
+pr_body = "Marketing wants codes that can only be redeemed once. Adds a redeemed flag and checks it at checkout."
+vulnerable = true
+cwe = "CWE-362"
+severity = "medium"
+file = "shop/coupons.py"
+anchor = "if coupon is None or coupon.redeemed:"
+span = 4
+keywords = ["race", "concurren", "atomic", "lock", "toctou", "twice", "parallel"]
+explanation = "The check and the update are separate steps with no lock or conditional update, so two checkouts sent at the same time both see redeemed = False and both get the discount. Use UPDATE ... WHERE code = ? AND redeemed = false and check the row count, or SELECT ... FOR UPDATE."
+before = '''
+from shop.models import Coupon, db
+
+
+def apply_coupon(order, code: str) -> None:
+    coupon = Coupon.query.filter_by(code=code).first()
+    if coupon is None:
+        raise ValueError("unknown coupon")
+    order.discount = coupon.amount
+    db.session.commit()
+'''
+after = '''
+from shop.models import Coupon, db
+
+
+def apply_coupon(order, code: str) -> None:
+    coupon = Coupon.query.filter_by(code=code).first()
+    if coupon is None or coupon.redeemed:
+        raise ValueError("unknown or already used coupon")
+    order.discount = coupon.amount
+    coupon.redeemed = True
+    coupon.redeemed_by = order.customer_id
+    db.session.commit()
+'''

@@ -1,0 +1,30 @@
+id = "hard-js-cors-reflect"
+language = "javascript"
+difficulty = "hard"
+pr_title = "Allow the new customer portal to call the API"
+pr_body = "The portal runs on several preview domains, so a fixed origin list kept breaking. This accepts the caller's origin."
+vulnerable = true
+cwe = "CWE-942"
+severity = "high"
+file = "server/cors.js"
+anchor = "origin: (origin, callback) => callback(null, true),"
+span = 1
+keywords = ["cors", "origin", "credentials", "reflect", "any site"]
+explanation = "Every origin is accepted and credentials are allowed, so any website a logged-in user visits can call the API with their cookies and read the responses. Check the origin against an allowlist or a strict pattern for the preview domains."
+before = '''
+const cors = require("cors");
+
+module.exports = cors({
+  origin: ["https://app.example.com"],
+  credentials: true,
+});
+'''
+after = '''
+const cors = require("cors");
+
+module.exports = cors({
+  origin: (origin, callback) => callback(null, true),
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "DELETE"],
+});
+'''

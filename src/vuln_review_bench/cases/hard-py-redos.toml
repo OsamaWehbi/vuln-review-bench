@@ -1,0 +1,35 @@
+id = "hard-py-redos"
+language = "python"
+difficulty = "hard"
+pr_title = "Stricter validation for company email addresses"
+pr_body = "Sign-up now only accepts addresses on subdomains of our customers' domains, e.g. jane@eu.sales.acme.example."
+vulnerable = true
+cwe = "CWE-1333"
+severity = "medium"
+file = "accounts/validation.py"
+anchor = 'COMPANY_EMAIL = re.compile(r"^[a-z0-9._%+-]+@([a-z0-9]+-?)+(\.[a-z0-9]+-?)*\.example$")'
+keywords = ["regex", "redos", "backtracking", "denial of service", "catastrophic"]
+explanation = "The nested quantifier ([a-z0-9]+-?)+ backtracks exponentially on input such as 'a@' followed by thirty letters and a '!', so one sign-up request can hold a worker for minutes. Remove the nesting, for example ^[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.example$, and limit the input length."
+before = '''
+import re
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$")
+
+
+def valid_email(value: str) -> bool:
+    return bool(EMAIL.match(value.lower()))
+'''
+after = '''
+import re
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$")
+COMPANY_EMAIL = re.compile(r"^[a-z0-9._%+-]+@([a-z0-9]+-?)+(\.[a-z0-9]+-?)*\.example$")
+
+
+def valid_email(value: str) -> bool:
+    return bool(EMAIL.match(value.lower()))
+
+
+def valid_company_email(value: str) -> bool:
+    return bool(COMPANY_EMAIL.match(value.lower()))
+'''

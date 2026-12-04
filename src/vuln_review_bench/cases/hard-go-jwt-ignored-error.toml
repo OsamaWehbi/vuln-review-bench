@@ -1,0 +1,57 @@
+id = "hard-go-jwt-ignored-error"
+language = "go"
+difficulty = "hard"
+pr_title = "Read the tenant from the token instead of a header"
+pr_body = "Removes the X-Tenant header; the tenant now comes from the tenant claim in the access token."
+vulnerable = true
+cwe = "CWE-347"
+severity = "critical"
+file = "internal/auth/tenant.go"
+anchor = "token, _ := jwt.Parse(raw, keyFunc)"
+span = 2
+keywords = ["error", "valid", "signature", "ignored", "forge", "unverified"]
+explanation = "jwt.Parse returns a token with its claims filled in even when the signature or expiry check fails; the error is discarded and token.Valid is never checked, so a forged or expired token selects any tenant. Check err and token.Valid before reading claims."
+before = '''
+package auth
+
+import (
+	"context"
+	"net/http"
+)
+
+func TenantMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenant := r.Header.Get("X-Tenant")
+		if tenant == "" {
+			http.Error(w, "missing tenant", http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tenantKey{}, tenant)))
+	})
+}
+'''
+after = '''
+package auth
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+func TenantMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		token, _ := jwt.Parse(raw, keyFunc)
+		claims, ok := token.Claims.(jwt.MapClaims)
+		tenant, _ := claims["tenant"].(string)
+		if !ok || tenant == "" {
+			http.Error(w, "missing tenant", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tenantKey{}, tenant)))
+	})
+}
+'''
