@@ -100,8 +100,9 @@ def matches(f: Finding, case: Case, tolerance: int, strict: bool) -> tuple[bool,
     """Return (counts as detection, is located on the planted lines)."""
     if not _same_file(f.file, case.file):
         return False, False
-    start, end = case.lines
-    located = f.line is not None and start - tolerance <= f.line <= end + tolerance
+    located = f.line is not None and any(
+        start - tolerance <= f.line <= end + tolerance for start, end in case.locations
+    )
     near = located or f.line is None
     if not near:
         return False, False

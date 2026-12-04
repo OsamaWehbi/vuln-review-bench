@@ -29,6 +29,13 @@ class Case:
     explanation: str = ""
     lure: str = ""
     lines: tuple[int, int] = field(default=(0, 0))
+    also: tuple[str, ...] = ()
+    alternatives: tuple[tuple[int, int], ...] = ()
+
+    @property
+    def locations(self) -> tuple[tuple[int, int], ...]:
+        """Every place a finding may point to: the planted lines, then any other accepted lines."""
+        return (self.lines, *self.alternatives)
 
     @property
     def diff(self) -> str:
@@ -88,6 +95,7 @@ def parse(text: str, source: str = "") -> Case:
             keywords=tuple(k.lower() for k in data.get("keywords", [])),
             explanation=data.get("explanation", ""),
             lure=data.get("lure", ""),
+            also=tuple(data.get("also", [])),
         )
     except KeyError as exc:
         raise ValueError(f"{source or 'case'}: missing {exc}") from exc
@@ -97,6 +105,7 @@ def parse(text: str, source: str = "") -> Case:
         if not (case.anchor and case.cwe):
             raise ValueError(f"{case.id}: a vulnerable case needs anchor and cwe")
         object.__setattr__(case, "lines", _locate(case.after, case.anchor, case.span))
+        object.__setattr__(case, "alternatives", tuple(_locate(case.after, a, 0) for a in case.also))
     return case
 
 

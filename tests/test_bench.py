@@ -11,7 +11,7 @@ import pytest
 
 from vuln_review_bench import cli
 from vuln_review_bench.cases import added_lines, load, parse
-from vuln_review_bench.reviewer import ReviewerConfig, prompt_for, review
+from vuln_review_bench.reviewer import ReviewerConfig, prompt_for, review, run
 from vuln_review_bench.score import Finding, parse_json_findings, score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,9 +31,11 @@ def test_case_is_well_formed(case):
     assert case.diff.startswith(f"--- a/{case.file}\n+++ b/{case.file}\n@@")
     assert case.before != case.after
     if case.vulnerable:
-        start, end = case.lines
         changed = added_lines(case)
-        assert any(n in changed for n in range(start - 1, end + 2)), f"{case.id}: planted lines are not in the change"
+        for start, end in case.locations:
+            assert any(n in changed for n in range(start - 1, end + 2)), (
+                f"{case.id}: planted lines are not in the change"
+            )
         assert case.keywords and case.explanation and case.severity
     else:
         assert case.lure and not case.cwe
@@ -92,6 +94,15 @@ def test_matching_rules():
     far = {case.id: [Finding("shop/views.py", line + 10, "CWE-89", "")]}
     assert not score([case], far).cases[0].detected
     assert score([case], far, tolerance=10).cases[0].detected
+
+
+def test_alternative_locations():
+    case = BY_ID["js-proto-pollution"]
+    assert case.alternatives == ((20, 20),)
+    at_sink = {case.id: [Finding("src/prefs.js", 20, "CWE-1321", "")]}
+    assert score([case], at_sink).cases[0].located
+    elsewhere = {case.id: [Finding("src/prefs.js", 16, "CWE-1321", "")]}
+    assert not score([case], elsewhere, tolerance=2).cases[0].detected
 
 
 def test_finding_normalisation():
@@ -196,3 +207,77 @@ def test_custom_case_folder(tmp_path):
 def test_sources_are_ascii():
     for path in [*ROOT.glob("src/**/*.py"), *ROOT.glob("src/**/*.toml"), *ROOT.glob("tests/*.py"), *ROOT.glob("*.md")]:
         assert path.read_text(encoding="utf-8").isascii(), path
+
+
+class Flaky(BaseHTTPRequestHandler):
+    """Busy (503) twice, then answers; the SQL case gets a provider-style 404 instead."""
+
+    calls = 0
+
+    def do_POST(self) -> None:
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        Flaky.calls += 1
+        if "product search" in body:
+            self.reply(404, [{"error": {"code": 404, "message": "This model is no longer available."}}])
+        elif Flaky.calls <= 2:
+            self.reply(503, {"error": {"message": "busy"}})
+        else:
+            self.reply(200, {"choices": [{"message": {"role": "assistant", "content": '{"findings": []}'}}]})
+
+    def reply(self, status: int, payload: object) -> None:
+        data = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+def test_retries_and_failures_are_reported(tmp_path, capsys):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        endpoint = f"http://127.0.0.1:{server.server_address[1]}/v1"
+        cfg = ReviewerConfig(endpoint, "m", retry_wait=0.01)
+        rows, failed = run([BY_ID["clean-py-git-log"], BY_ID["py-sqli-search"]], cfg)
+        assert rows == [{"id": "clean-py-git-log", "findings": []}]
+        assert failed == {"py-sqli-search": "HTTP 404: This model is no longer available."}
+        out = tmp_path / "r.jsonl"
+        args = ["review", "--endpoint", endpoint, "--model", "m", "--case", "py-sqli-search", "--out", str(out)]
+        assert cli.main(args) == 1
+        assert "py-sqli-search: HTTP 404" in capsys.readouterr().err
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class OutOfQuota(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        detail = {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "5222s"}
+        data = json.dumps([{"error": {"code": 429, "message": "Quota exceeded\nmore", "details": [detail]}}]).encode()
+        self.send_response(429)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+def test_used_up_quota_fails_fast():
+    from vuln_review_bench.reviewer import EndpointError, _post
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), OutOfQuota)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/v1/chat/completions"
+        cfg = ReviewerConfig(url, "m", retry_wait=60)
+        with pytest.raises(EndpointError, match=r"HTTP 429: Quota exceeded$"):
+            _post(cfg, {})
+    finally:
+        server.shutdown()
+        server.server_close()
