@@ -20,22 +20,26 @@ BY_ID = {c.id: c for c in CASES}
 
 
 def test_case_set():
-    assert len(CASES) == 20
-    assert sum(c.vulnerable for c in CASES) == 14
+    assert len(CASES) == 33
+    assert sum(c.vulnerable for c in CASES) == 23
+    hard = [c for c in CASES if c.difficulty == "hard"]
+    assert len(hard) == 13 and sum(not c.vulnerable for c in hard) == 4
+    assert any(len(c.files) > 1 for c in hard if c.vulnerable) and any(
+        len(c.files) > 1 for c in hard if not c.vulnerable
+    )
     assert len({c.id for c in CASES}) == len(CASES)
     assert {c.language for c in CASES} == {"python", "javascript", "go", "java"}
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
 def test_case_is_well_formed(case):
-    assert case.diff.startswith(f"--- a/{case.file}\n+++ b/{case.file}\n@@")
-    assert case.before != case.after
+    first = case.files[0].path
+    assert case.diff.startswith((f"--- a/{first}\n+++ b/{first}\n@@", f"--- /dev/null\n+++ b/{first}\n@@"))
+    assert all(f.before != f.after for f in case.files)
     if case.vulnerable:
-        changed = added_lines(case)
-        for start, end in case.locations:
-            assert any(n in changed for n in range(start - 1, end + 2)), (
-                f"{case.id}: planted lines are not in the change"
-            )
+        for path, start, end in case.locations:
+            changed = added_lines(case, path)
+            assert any(n in changed for n in range(start - 1, end + 2)), f"{case.id}: {path}:{start} is not changed"
         assert case.keywords and case.explanation and case.severity
     else:
         assert case.lure and not case.cwe
@@ -43,8 +47,10 @@ def test_case_is_well_formed(case):
 
 @pytest.mark.parametrize("case", [c for c in CASES if c.language == "python"], ids=lambda c: c.id)
 def test_python_cases_compile(case):
-    compile(case.before or "", f"{case.id}:before", "exec")
-    compile(case.after, f"{case.id}:after", "exec")
+    for f in case.files:
+        if f.path.endswith(".py"):
+            compile(f.before or "", f"{case.id}:{f.path}:before", "exec")
+            compile(f.after, f"{case.id}:{f.path}:after", "exec")
 
 
 def test_tasks_do_not_leak_labels():
@@ -98,11 +104,29 @@ def test_matching_rules():
 
 def test_alternative_locations():
     case = BY_ID["js-proto-pollution"]
-    assert case.alternatives == ((20, 20),)
+    assert case.locations[1:] == (("src/prefs.js", 20, 20),)
     at_sink = {case.id: [Finding("src/prefs.js", 20, "CWE-1321", "")]}
     assert score([case], at_sink).cases[0].located
     elsewhere = {case.id: [Finding("src/prefs.js", 16, "CWE-1321", "")]}
     assert not score([case], elsewhere, tolerance=2).cases[0].detected
+
+
+def test_multi_file_cases():
+    case = BY_ID["hard-js-middleware-order"]
+    assert [f.path for f in case.files] == ["server/routes/admin.js", "server/app.js"]
+    assert case.diff.count("+++ b/") == 2 and "--- /dev/null" in case.diff
+    assert case.locations[0][0] == "server/app.js"
+    leak = BY_ID["hard-py-cache-leak"]
+    assert {loc[0] for loc in leak.locations} == {"shop/account.py", "shop/cache.py"}
+    in_helper = {leak.id: [Finding("shop/cache.py", leak.locations[1][1], "CWE-524", "")]}
+    assert score([leak], in_helper).cases[0].located
+    report = score(CASES, {leak.id: [], "hard-clean-go-in-clause": []})
+    assert report.summary()["by_difficulty"]["hard"] == {
+        "vulnerable": 1,
+        "clean": 1,
+        "recall": 0.0,
+        "false_alarm_rate": 0.0,
+    }
 
 
 def test_finding_normalisation():
@@ -181,13 +205,13 @@ def test_reference_reviewer(endpoint, tmp_path, capsys):
 
 def test_cli(tmp_path, capsys):
     assert cli.main(["list"]) == 0
-    assert "14 with a planted vulnerability, 6 clean" in capsys.readouterr().out
+    assert "23 with a planted vulnerability, 10 clean" in capsys.readouterr().out
     assert cli.main(["show", "py-sqli-search", "--answer"]) == 0
     assert "Planted: CWE-89" in capsys.readouterr().out
     assert cli.main(["show", "nope"]) == 2
     assert cli.main(["export", "--out", str(tmp_path / "tasks")]) == 0
     lines = (tmp_path / "tasks" / "tasks.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 20 and (tmp_path / "tasks" / "py-sqli-search.diff").exists()
+    assert len(lines) == 33 and (tmp_path / "tasks" / "py-sqli-search.diff").exists()
     results = tmp_path / "r.jsonl"
     results.write_text(json.dumps({"id": "py-sqli-search", "findings": []}) + "\n", encoding="utf-8")
     capsys.readouterr()
