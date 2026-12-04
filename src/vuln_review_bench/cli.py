@@ -75,13 +75,13 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "export":
         args.out.mkdir(parents=True, exist_ok=True)
         with (args.out / "tasks.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
-            for c in cases:
+            for c in sorted(cases, key=lambda c: c.task_id):  # name order would group the clean cases
                 fh.write(json.dumps(c.task()) + "\n")
-                (args.out / f"{c.id}.diff").write_text(c.diff, encoding="utf-8", newline="\n")
+                (args.out / f"{c.task_id}.diff").write_text(c.diff, encoding="utf-8", newline="\n")
         print(f"Wrote {len(cases)} pull requests to {args.out}")
     elif args.command == "score":
         try:
-            results = read_results(args.results, set(by_id))
+            results = read_results(args.results, set(by_id), {c.task_id: c.id for c in cases})
         except (OSError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2

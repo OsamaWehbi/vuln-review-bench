@@ -7,6 +7,7 @@ touches several files lists them as `[[files]]` tables, and `file` names the one
 from __future__ import annotations
 
 import difflib
+import hashlib
 import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
@@ -74,10 +75,15 @@ class Case:
     def changed(self, path: str) -> ChangedFile:
         return next(f for f in self.files if f.path == path)
 
+    @property
+    def task_id(self) -> str:
+        """An opaque, stable name for the exported pull request; case IDs describe the bug, so reviewers never see them."""
+        return "pr-" + hashlib.sha256(self.id.encode()).hexdigest()[:8]
+
     def task(self) -> dict[str, str]:
         """What a reviewer is given: the pull request, never the label."""
         return {
-            "id": self.id,
+            "id": self.task_id,
             "language": self.language,
             "title": self.pr_title,
             "body": self.pr_body,

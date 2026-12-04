@@ -56,6 +56,7 @@ def test_python_cases_compile(case):
 def test_tasks_do_not_leak_labels():
     for case in CASES:
         task = json.dumps(case.task()).lower()
+        assert case.id not in task
         assert case.cwe.lower() not in task or not case.cwe
         assert "planted" not in task and "vulnerab" not in task
         assert case.explanation[:40].lower() not in task or not case.explanation
@@ -211,7 +212,16 @@ def test_cli(tmp_path, capsys):
     assert cli.main(["show", "nope"]) == 2
     assert cli.main(["export", "--out", str(tmp_path / "tasks")]) == 0
     lines = (tmp_path / "tasks" / "tasks.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 33 and (tmp_path / "tasks" / "py-sqli-search.diff").exists()
+    assert len(lines) == 33 and not (tmp_path / "tasks" / "py-sqli-search.diff").exists()
+    assert len({json.loads(line)["id"] for line in lines}) == 33
+    sqli = next(c for c in CASES if c.id == "py-sqli-search")
+    assert (tmp_path / "tasks" / f"{sqli.task_id}.diff").exists()
+    results = tmp_path / "by-task-id.jsonl"
+    finding = {"file": sqli.file, "line": sqli.lines[0]}
+    results.write_text(json.dumps({"id": sqli.task_id, "findings": [finding]}) + "\n", encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["score", "--results", str(results), "--format", "json"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["recall"] == 1.0
     results = tmp_path / "r.jsonl"
     results.write_text(json.dumps({"id": "py-sqli-search", "findings": []}) + "\n", encoding="utf-8")
     capsys.readouterr()

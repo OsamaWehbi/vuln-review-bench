@@ -28,8 +28,9 @@ vrb list                          # the cases, with labels
 vrb export --out tasks            # tasks/tasks.jsonl and one .diff per case, without labels
 ```
 
-Each line of `tasks.jsonl` is `{"id", "language", "title", "body", "diff"}`. Run your reviewer on each one and write
-its security findings as JSON lines:
+Each line of `tasks.jsonl` is `{"id", "language", "title", "body", "diff"}`. The `id` is an opaque name such as
+`pr-3fa2c1d0`, because case names describe the bug; give your reviewer only the title, body and diff. Run it on each
+pull request and write its security findings as JSON lines, keyed by that `id` or by the case name:
 
 ```json
 {"id": "py-sqli-search", "findings": [{"file": "shop/views.py", "line": 19, "cwe": "CWE-89", "message": "..."}]}

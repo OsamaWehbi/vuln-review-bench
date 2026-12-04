@@ -12,7 +12,8 @@ All notable changes to this project are documented here. The format follows
 - Two difficulty levels. The 13 hard cases depend on ordering, defaults, concurrency or a second file, and the hard
   clean cases repeat those patterns safely. Reports give recall and false alarms per level.
 - Pull requests that change several files, and alternative accepted locations for a planted vulnerability.
-- `vrb export` writes the pull requests for any reviewer without labels; `vrb show --answer` reveals a case's label.
+- `vrb export` writes the pull requests for any reviewer without labels, under opaque IDs and in an order that gives
+  nothing away; `vrb score` accepts those IDs or the case names. `vrb show --answer` reveals a case's label.
 - `vrb score` reports recall, localisation, CWE accuracy, false alarms on clean pull requests, precision and F1, per
   case and per CWE, in lenient or `--strict` matching, as a table, JSON or Markdown, with `--fail-below` for CI.
 - `vrb review`, a reference reviewer for OpenAI-compatible endpoints. It retries busy endpoints, stops when a daily

@@ -128,7 +128,9 @@ def matches(f: Finding, case: Case, tolerance: int, strict: bool) -> tuple[bool,
     return True, located
 
 
-def read_results(path: Path, known: set[str]) -> dict[str, list[Finding]]:
+def read_results(path: Path, known: set[str], aliases: dict[str, str] | None = None) -> dict[str, list[Finding]]:
+    """Read findings keyed by case ID; aliases maps exported task IDs back to case IDs."""
+    aliases = aliases or {}
     out: dict[str, list[Finding]] = {}
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -139,12 +141,13 @@ def read_results(path: Path, known: set[str]) -> dict[str, list[Finding]]:
             raise ValueError(f"{path}:{n}: not JSON ({exc.msg})") from exc
         if not isinstance(row, dict) or "id" not in row:
             raise ValueError(f"{path}:{n}: each line needs an 'id' and a 'findings' list")
-        if row["id"] not in known:
+        case_id = aliases.get(row["id"], row["id"])
+        if case_id not in known:
             raise ValueError(f"{path}:{n}: unknown case {row['id']!r}")
         findings = row.get("findings") or []
         if not isinstance(findings, list):
             raise ValueError(f"{path}:{n}: 'findings' must be a list")
-        out[row["id"]] = [Finding.from_dict(f) for f in findings if isinstance(f, dict)]
+        out[case_id] = [Finding.from_dict(f) for f in findings if isinstance(f, dict)]
     return out
 
 
