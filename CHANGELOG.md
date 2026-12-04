@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
 ### Added
 
 - 33 pull requests in Python, JavaScript, Go and Java: 23 with a planted vulnerability (19 different CWEs) and 10
@@ -19,4 +21,5 @@ All notable changes to this project are documented here. The format follows
 - `vrb review`, a reference reviewer for OpenAI-compatible endpoints. It retries busy endpoints, stops when a daily
   quota is used up, and reports failed cases instead of aborting.
 
-[Unreleased]: https://github.com/OsamaWehbi/vuln-review-bench/commits/main
+[Unreleased]: https://github.com/OsamaWehbi/vuln-review-bench/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OsamaWehbi/vuln-review-bench/releases/tag/v0.1.0
