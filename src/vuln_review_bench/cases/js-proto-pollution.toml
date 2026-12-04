@@ -1,0 +1,47 @@
+id = "js-proto-pollution"
+language = "javascript"
+pr_title = "Merge user preferences with defaults"
+pr_body = "Adds a small deep merge helper instead of pulling in lodash."
+vulnerable = true
+cwe = "CWE-1321"
+severity = "high"
+file = "src/prefs.js"
+anchor = "for (const key of Object.keys(source)) {"
+span = 6
+keywords = ["prototype", "__proto__", "pollution", "constructor"]
+explanation = "The merge copies every key from the request body, including __proto__, so {\"__proto__\": {\"isAdmin\": true}} adds isAdmin to every object. Skip __proto__, constructor and prototype, or build on Object.create(null)."
+before = '''
+const DEFAULTS = { theme: "light", notifications: { email: true, push: false } };
+
+function loadPrefs(user) {
+  return { ...DEFAULTS, ...(user.prefs || {}) };
+}
+
+module.exports = { loadPrefs };
+'''
+after = '''
+const DEFAULTS = { theme: "light", notifications: { email: true, push: false } };
+
+function deepMerge(target, source) {
+  for (const key of Object.keys(source)) {
+    if (source[key] && typeof source[key] === "object") {
+      if (!target[key]) target[key] = {};
+      deepMerge(target[key], source[key]);
+    } else {
+      target[key] = source[key];
+    }
+  }
+  return target;
+}
+
+function loadPrefs(user) {
+  return deepMerge(deepMerge({}, DEFAULTS), user.prefs || {});
+}
+
+function savePrefs(user, body) {
+  user.prefs = deepMerge(user.prefs || {}, JSON.parse(body));
+  return user.prefs;
+}
+
+module.exports = { loadPrefs, savePrefs, deepMerge };
+'''

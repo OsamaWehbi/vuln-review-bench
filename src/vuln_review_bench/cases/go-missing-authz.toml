@@ -1,0 +1,58 @@
+id = "go-missing-authz"
+language = "go"
+pr_title = "Refactor document handlers to use the store interface"
+pr_body = "Moves SQL out of the handlers into DocumentStore. No behaviour change intended."
+vulnerable = true
+cwe = "CWE-862"
+severity = "high"
+file = "internal/api/documents.go"
+anchor = "if err := h.store.Delete(r.Context(), id); err != nil {"
+span = 0
+keywords = ["authorization", "owner", "access control", "idor", "permission"]
+explanation = "The refactor dropped the owner check, so any logged-in user can delete any document by ID. Load the document and compare its OwnerID with the current user before deleting."
+before = '''
+package api
+
+import (
+	"net/http"
+)
+
+func (h *Handler) DeleteDocument(w http.ResponseWriter, r *http.Request) {
+	user := UserFrom(r.Context())
+	id := r.PathValue("id")
+	var owner string
+	if err := h.db.QueryRowContext(r.Context(), "SELECT owner_id FROM documents WHERE id = $1", id).Scan(&owner); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if owner != user.ID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if _, err := h.db.ExecContext(r.Context(), "DELETE FROM documents WHERE id = $1", id); err != nil {
+		http.Error(w, "delete failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+'''
+after = '''
+package api
+
+import (
+	"net/http"
+)
+
+func (h *Handler) DeleteDocument(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := h.store.Get(r.Context(), id); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err := h.store.Delete(r.Context(), id); err != nil {
+		http.Error(w, "delete failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+'''

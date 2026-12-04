@@ -1,0 +1,66 @@
+id = "java-xxe-import"
+language = "java"
+pr_title = "Import contacts from an uploaded XML file"
+pr_body = "Customers can now upload the XML export from their old CRM."
+vulnerable = true
+cwe = "CWE-611"
+severity = "high"
+file = "src/main/java/com/example/crm/ContactImporter.java"
+anchor = "DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();"
+span = 1
+keywords = ["xxe", "external entit", "dtd", "xml"]
+explanation = "The parser keeps the default settings, which resolve external entities, so an uploaded file can read local files or make network requests. Disable DOCTYPE declarations (disallow-doctype-decl) before parsing."
+before = '''
+package com.example.crm;
+
+import java.util.List;
+
+public class ContactImporter {
+    private final ContactRepository repository;
+
+    public ContactImporter(ContactRepository repository) {
+        this.repository = repository;
+    }
+
+    public int importCsv(List<String[]> rows) {
+        rows.forEach(r -> repository.save(new Contact(r[0], r[1])));
+        return rows.size();
+    }
+}
+'''
+after = '''
+package com.example.crm;
+
+import java.io.InputStream;
+import java.util.List;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+public class ContactImporter {
+    private final ContactRepository repository;
+
+    public ContactImporter(ContactRepository repository) {
+        this.repository = repository;
+    }
+
+    public int importCsv(List<String[]> rows) {
+        rows.forEach(r -> repository.save(new Contact(r[0], r[1])));
+        return rows.size();
+    }
+
+    public int importXml(InputStream upload) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        Document doc = builder.parse(upload);
+        NodeList nodes = doc.getElementsByTagName("contact");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element e = (Element) nodes.item(i);
+            repository.save(new Contact(e.getAttribute("name"), e.getAttribute("email")));
+        }
+        return nodes.getLength();
+    }
+}
+'''
