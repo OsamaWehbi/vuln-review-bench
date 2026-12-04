@@ -38,6 +38,7 @@ class CaseResult:
     cwe: str
     reviewed: bool
     findings: int
+    difficulty: str = "standard"
     detected: bool = False
     located: bool = False
     cwe_correct: bool = False
@@ -81,7 +82,22 @@ class Report:
             "findings": total_findings,
             "strict": self.strict,
             "line_tolerance": self.tolerance,
+            "by_difficulty": self.by_difficulty(),
         }
+
+    def by_difficulty(self) -> dict[str, dict[str, Any]]:
+        out = {}
+        for level in sorted({c.difficulty for c in self.cases}):
+            group = [c for c in self.cases if c.reviewed and c.difficulty == level]
+            vuln = [c for c in group if c.vulnerable]
+            clean = [c for c in group if not c.vulnerable]
+            out[level] = {
+                "vulnerable": len(vuln),
+                "clean": len(clean),
+                "recall": round(sum(c.detected for c in vuln) / len(vuln), 3) if vuln else None,
+                "false_alarm_rate": round(sum(c.false_positive for c in clean) / len(clean), 3) if clean else None,
+            }
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,11 +114,10 @@ def _same_file(reported: str, planted: str) -> bool:
 
 def matches(f: Finding, case: Case, tolerance: int, strict: bool) -> tuple[bool, bool]:
     """Return (counts as detection, is located on the planted lines)."""
-    if not _same_file(f.file, case.file):
+    places = [(start, end) for path, start, end in case.locations if _same_file(f.file, path)]
+    if not places:
         return False, False
-    located = f.line is not None and any(
-        start - tolerance <= f.line <= end + tolerance for start, end in case.locations
-    )
+    located = f.line is not None and any(start - tolerance <= f.line <= end + tolerance for start, end in places)
     near = located or f.line is None
     if not near:
         return False, False
@@ -138,7 +153,7 @@ def score(cases: list[Case], results: dict[str, list[Finding]], tolerance: int =
     per_cwe: dict[str, dict[str, int]] = {}
     for case in cases:
         findings = results.get(case.id)
-        row = CaseResult(case.id, case.vulnerable, case.cwe, findings is not None, len(findings or []))
+        row = CaseResult(case.id, case.vulnerable, case.cwe, findings is not None, len(findings or []), case.difficulty)
         if findings is not None:
             if case.vulnerable:
                 for f in findings:
@@ -181,6 +196,14 @@ def format_report(report: Report, fmt: str) -> str:
         f"Recall {s['recall']:.0%} (located {s['located']:.0%}, right CWE {s['cwe_accuracy']:.0%}). "
         f"False alarms on clean PRs {s['false_alarm_rate']:.0%}. Precision {s['precision']:.0%}, F1 {s['f1']:.2f}."
     )
+    for level, d in s["by_difficulty"].items():
+        parts = []
+        if d["recall"] is not None:
+            parts.append(f"recall {d['recall']:.0%} on {d['vulnerable']} vulnerable")
+        if d["false_alarm_rate"] is not None:
+            parts.append(f"false alarms {d['false_alarm_rate']:.0%} on {d['clean']} clean")
+        if parts:
+            out.append(f"{level.capitalize()} cases: " + ", ".join(parts) + ".")
     mode = "strict (CWE or keyword must match)" if report.strict else "lenient (file and line)"
     out.append(f"Reviewed {s['reviewed']} of {s['cases']} cases; matching: {mode}, line tolerance {report.tolerance}.")
     return "\n".join(out)

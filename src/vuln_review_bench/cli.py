@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         for c in cases:
             label = f"{c.cwe:<9} {c.severity}" if c.vulnerable else "clean"
-            print(f"{c.id:<28} {c.language:<11} {label}")
+            print(f"{c.id:<28} {c.language:<11} {c.difficulty:<9} {label}")
         vuln = sum(c.vulnerable for c in cases)
         print(f"\n{len(cases)} cases: {vuln} with a planted vulnerability, {len(cases) - vuln} clean.")
     elif args.command == "show":
