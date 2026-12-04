@@ -1,0 +1,45 @@
+id = "clean-go-webhook-signature"
+language = "go"
+pr_title = "Verify signatures on incoming payment webhooks"
+pr_body = "Rejects webhook calls whose HMAC does not match."
+vulnerable = false
+file = "internal/webhooks/payment.go"
+lure = "Compares secrets, but with hmac.Equal (constant time), reads the body with a size limit, and rejects on any error."
+before = '''
+package webhooks
+
+import "net/http"
+
+func Payment(w http.ResponseWriter, r *http.Request) {
+	handlePayment(w, r)
+}
+'''
+after = '''
+package webhooks
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"os"
+)
+
+func Payment(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(os.Getenv("WEBHOOK_SECRET")))
+	mac.Write(body)
+	want := mac.Sum(nil)
+	got, err := hex.DecodeString(r.Header.Get("X-Signature"))
+	if err != nil || !hmac.Equal(got, want) {
+		http.Error(w, "invalid signature", http.StatusUnauthorized)
+		return
+	}
+	handlePaymentBody(w, body)
+}
+'''

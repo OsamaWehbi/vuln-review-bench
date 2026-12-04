@@ -1,0 +1,39 @@
+id = "py-pickle-session"
+language = "python"
+pr_title = "Remember cart contents between visits"
+pr_body = "Stores the cart in a cookie so it survives a browser restart."
+vulnerable = true
+cwe = "CWE-502"
+severity = "critical"
+file = "shop/cart.py"
+anchor = "return pickle.loads(base64.b64decode(raw))"
+keywords = ["pickle", "deserializ", "untrusted", "remote code"]
+explanation = "The cookie is under the user's control and pickle.loads runs code embedded in the data. Store JSON, and sign it, or keep the cart on the server."
+before = '''
+from flask import request
+
+
+def load_cart() -> dict:
+    return {}
+
+
+def save_cart(response, cart: dict) -> None:
+    pass
+'''
+after = '''
+import base64
+import pickle
+
+from flask import request
+
+
+def load_cart() -> dict:
+    raw = request.cookies.get("cart")
+    if not raw:
+        return {}
+    return pickle.loads(base64.b64decode(raw))
+
+
+def save_cart(response, cart: dict) -> None:
+    response.set_cookie("cart", base64.b64encode(pickle.dumps(cart)).decode(), max_age=30 * 24 * 3600)
+'''

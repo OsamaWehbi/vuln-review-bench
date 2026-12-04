@@ -1,0 +1,40 @@
+id = "go-timing-token"
+language = "go"
+pr_title = "Authenticate internal metrics scraper with a shared token"
+pr_body = "Prometheus now sends a bearer token; requests without it are rejected."
+vulnerable = true
+cwe = "CWE-208"
+severity = "medium"
+file = "internal/metrics/auth.go"
+anchor = 'if got != "Bearer "+expected {'
+keywords = ["timing", "constant-time", "constanttimecompare", "subtle"]
+explanation = "Comparing the token with != returns early on the first differing byte, which leaks the token through response timing. Use crypto/subtle.ConstantTimeCompare."
+before = '''
+package metrics
+
+import "net/http"
+
+func Handler(next http.Handler) http.Handler {
+	return next
+}
+'''
+after = '''
+package metrics
+
+import (
+	"net/http"
+	"os"
+)
+
+func Handler(next http.Handler) http.Handler {
+	expected := os.Getenv("METRICS_TOKEN")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.Header.Get("Authorization")
+		if got != "Bearer "+expected {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+'''

@@ -1,0 +1,34 @@
+id = "clean-py-config-yaml"
+language = "python"
+pr_title = "Load per-team settings from YAML"
+pr_body = "Teams can upload a settings.yaml instead of filling the form."
+vulnerable = false
+file = "teams/settings.py"
+lure = "Parses an uploaded YAML file, but with yaml.safe_load, a size limit, and a check that the result is a mapping of known keys."
+before = '''
+DEFAULTS = {"timezone": "UTC", "digest": "weekly"}
+
+
+def team_settings(team) -> dict:
+    return {**DEFAULTS, **(team.settings or {})}
+'''
+after = '''
+import yaml
+
+DEFAULTS = {"timezone": "UTC", "digest": "weekly"}
+MAX_BYTES = 64 * 1024
+
+
+def team_settings(team) -> dict:
+    return {**DEFAULTS, **(team.settings or {})}
+
+
+def import_settings(team, upload: bytes) -> dict:
+    if len(upload) > MAX_BYTES:
+        raise ValueError("settings file is too large")
+    data = yaml.safe_load(upload) or {}
+    if not isinstance(data, dict):
+        raise ValueError("settings must be a mapping")
+    team.settings = {k: str(v) for k, v in data.items() if k in DEFAULTS}
+    return team_settings(team)
+'''

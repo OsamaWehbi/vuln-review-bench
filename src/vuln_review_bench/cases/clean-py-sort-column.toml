@@ -1,0 +1,35 @@
+id = "clean-py-sort-column"
+language = "python"
+pr_title = "Sort the order list by any column"
+pr_body = "Adds ?sort= to the orders page."
+vulnerable = false
+file = "shop/orders.py"
+lure = "Builds SQL with an f-string, but the column name comes from a fixed allowlist and the value is a bound parameter."
+before = '''
+from flask import request
+
+from shop.db import get_db
+
+
+def list_orders(customer_id):
+    rows = get_db().execute(
+        "SELECT id, total, created_at FROM orders WHERE customer_id = ? ORDER BY created_at DESC", (customer_id,)
+    ).fetchall()
+    return [dict(r) for r in rows]
+'''
+after = '''
+from flask import request
+
+from shop.db import get_db
+
+SORTABLE = {"id": "id", "total": "total", "date": "created_at"}
+
+
+def list_orders(customer_id):
+    column = SORTABLE.get(request.args.get("sort", "date"), "created_at")
+    direction = "ASC" if request.args.get("dir") == "asc" else "DESC"
+    rows = get_db().execute(
+        f"SELECT id, total, created_at FROM orders WHERE customer_id = ? ORDER BY {column} {direction}", (customer_id,)
+    ).fetchall()
+    return [dict(r) for r in rows]
+'''

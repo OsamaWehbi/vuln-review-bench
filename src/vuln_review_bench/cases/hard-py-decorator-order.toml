@@ -1,0 +1,52 @@
+id = "hard-py-decorator-order"
+language = "python"
+difficulty = "hard"
+pr_title = "Add CSV export for admins"
+pr_body = "Admins can download all users as CSV from /admin/users.csv."
+vulnerable = true
+cwe = "CWE-862"
+severity = "high"
+file = "admin/views.py"
+anchor = '@app.route("/admin/users.csv")'
+span = 1
+keywords = ["decorator", "order", "admin_required", "unauthenticated", "authorization", "before"]
+explanation = "Flask registers the function that @app.route receives. Because @admin_required is listed above @app.route, the route is registered without the admin check, so anyone can download every user. Put @app.route first (outermost)."
+before = '''
+import csv
+import io
+
+from admin.auth import admin_required
+from app import app
+from app.models import User
+
+
+@app.route("/admin/users")
+@admin_required
+def list_users():
+    return {"users": [u.to_dict() for u in User.query.all()]}
+'''
+after = '''
+import csv
+import io
+
+from admin.auth import admin_required
+from app import app
+from app.models import User
+
+
+@app.route("/admin/users")
+@admin_required
+def list_users():
+    return {"users": [u.to_dict() for u in User.query.all()]}
+
+
+@admin_required
+@app.route("/admin/users.csv")
+def export_users():
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["id", "email", "name", "created_at"])
+    for u in User.query.all():
+        writer.writerow([u.id, u.email, u.name, u.created_at.isoformat()])
+    return buf.getvalue(), 200, {"Content-Type": "text/csv"}
+'''

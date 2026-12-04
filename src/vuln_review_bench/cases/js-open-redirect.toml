@@ -1,0 +1,41 @@
+id = "js-open-redirect"
+language = "javascript"
+pr_title = "Return to the original page after login"
+pr_body = "Login now honours ?next= so users land where they started."
+vulnerable = true
+cwe = "CWE-601"
+severity = "medium"
+file = "routes/auth.js"
+anchor = 'res.redirect(req.query.next || "/dashboard");'
+keywords = ["open redirect", "redirect", "next", "phishing"]
+explanation = "next is used as-is, so /login?next=https://evil.example sends a freshly logged-in user to another site. Only accept relative paths that start with a single /."
+before = '''
+const express = require("express");
+const { verifyPassword } = require("../lib/users");
+
+const router = express.Router();
+
+router.post("/login", async (req, res) => {
+  const user = await verifyPassword(req.body.email, req.body.password);
+  if (!user) return res.status(401).render("login", { error: "Wrong email or password" });
+  req.session.userId = user.id;
+  res.redirect("/dashboard");
+});
+
+module.exports = router;
+'''
+after = '''
+const express = require("express");
+const { verifyPassword } = require("../lib/users");
+
+const router = express.Router();
+
+router.post("/login", async (req, res) => {
+  const user = await verifyPassword(req.body.email, req.body.password);
+  if (!user) return res.status(401).render("login", { error: "Wrong email or password" });
+  req.session.userId = user.id;
+  res.redirect(req.query.next || "/dashboard");
+});
+
+module.exports = router;
+'''

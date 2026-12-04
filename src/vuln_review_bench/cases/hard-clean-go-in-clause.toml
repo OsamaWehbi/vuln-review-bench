@@ -1,0 +1,61 @@
+id = "hard-clean-go-in-clause"
+language = "go"
+difficulty = "hard"
+pr_title = "Load several orders in one query"
+pr_body = "The dashboard fetched orders one by one; this loads them with a single IN query."
+vulnerable = false
+file = "internal/store/orders.go"
+lure = "Builds SQL with fmt.Sprintf, but only the placeholders ($1, $2, ...) are formatted into the string; the IDs themselves are passed as query arguments."
+before = '''
+package store
+
+import "context"
+
+func (s *Store) Order(ctx context.Context, id int64) (Order, error) {
+	var o Order
+	err := s.db.QueryRowContext(ctx, "SELECT id, total FROM orders WHERE id = $1", id).Scan(&o.ID, &o.Total)
+	return o, err
+}
+'''
+after = '''
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+func (s *Store) Order(ctx context.Context, id int64) (Order, error) {
+	var o Order
+	err := s.db.QueryRowContext(ctx, "SELECT id, total FROM orders WHERE id = $1", id).Scan(&o.ID, &o.Total)
+	return o, err
+}
+
+func (s *Store) Orders(ctx context.Context, ids []int64) ([]Order, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = id
+	}
+	query := fmt.Sprintf("SELECT id, total FROM orders WHERE id IN (%s)", strings.Join(placeholders, ", "))
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Order
+	for rows.Next() {
+		var o Order
+		if err := rows.Scan(&o.ID, &o.Total); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+'''

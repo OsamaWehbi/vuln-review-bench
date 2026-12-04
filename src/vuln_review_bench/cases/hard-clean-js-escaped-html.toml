@@ -1,0 +1,40 @@
+id = "hard-clean-js-escaped-html"
+language = "javascript"
+difficulty = "hard"
+pr_title = "Highlight search terms in results"
+pr_body = "Wraps matching words in <mark> so users can see why a result matched."
+vulnerable = false
+file = "static/js/search.js"
+lure = "Assigns to innerHTML with user-controlled text, but every piece of user text, including the search term, goes through escapeHtml before the <mark> tags are added."
+before = '''
+export function renderResults(list, results) {
+  list.replaceChildren();
+  for (const r of results) {
+    const li = document.createElement("li");
+    li.textContent = r.title;
+    list.appendChild(li);
+  }
+}
+'''
+after = '''
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function renderResults(list, results, term) {
+  list.replaceChildren();
+  const pattern = term ? new RegExp(`(${escapeRegExp(escapeHtml(term))})`, "gi") : null;
+  for (const r of results) {
+    const li = document.createElement("li");
+    const safe = escapeHtml(r.title);
+    li.innerHTML = pattern ? safe.replace(pattern, "<mark>$1</mark>") : safe;
+    list.appendChild(li);
+  }
+}
+'''

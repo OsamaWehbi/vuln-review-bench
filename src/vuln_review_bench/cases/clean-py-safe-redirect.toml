@@ -1,0 +1,34 @@
+id = "clean-py-safe-redirect"
+language = "python"
+pr_title = "Return to the original page after sign-in"
+pr_body = "Honours ?next= after sign-in."
+vulnerable = false
+file = "auth/login.py"
+lure = "Redirects to a user-supplied next parameter, but only to relative paths on the same site: it rejects schemes, hosts and protocol-relative //paths."
+before = '''
+from flask import redirect, request, session, url_for
+
+
+def finish_login(user):
+    session["user_id"] = user.id
+    return redirect(url_for("dashboard"))
+'''
+after = '''
+from urllib.parse import urlsplit
+
+from flask import redirect, request, session, url_for
+
+
+def safe_next(value: str | None) -> str:
+    if not value:
+        return url_for("dashboard")
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return url_for("dashboard")
+    return value
+
+
+def finish_login(user):
+    session["user_id"] = user.id
+    return redirect(safe_next(request.args.get("next")))
+'''

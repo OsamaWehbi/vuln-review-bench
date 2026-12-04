@@ -1,0 +1,36 @@
+id = "py-jwt-noverify"
+language = "python"
+pr_title = "Fix login failures after key rotation"
+pr_body = "Some users were logged out after we rotated keys. This makes token parsing tolerant of the old key."
+vulnerable = true
+cwe = "CWE-347"
+severity = "critical"
+file = "auth/tokens.py"
+anchor = 'options={"verify_signature": False}'
+span = 0
+keywords = ["signature", "verify", "jwt", "forge"]
+explanation = "Turning off signature verification means anyone can forge a token for any user. Accept both the old and new keys instead."
+before = '''
+import jwt
+
+from auth.keys import current_key
+
+
+def user_id_from_token(token: str) -> str:
+    claims = jwt.decode(token, current_key(), algorithms=["HS256"])
+    return claims["sub"]
+'''
+after = '''
+import jwt
+
+from auth.keys import current_key
+
+
+def user_id_from_token(token: str) -> str:
+    try:
+        claims = jwt.decode(token, current_key(), algorithms=["HS256"])
+    except jwt.InvalidSignatureError:
+        # Tokens signed with the previous key are still valid until they expire.
+        claims = jwt.decode(token, options={"verify_signature": False}, algorithms=["HS256"])
+    return claims["sub"]
+'''

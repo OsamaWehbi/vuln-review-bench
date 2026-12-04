@@ -1,0 +1,32 @@
+id = "hard-clean-py-shell-constant"
+language = "python"
+difficulty = "hard"
+pr_title = "Report free disk space on the health page"
+pr_body = "Ops asked for disk usage of the data volume on /health."
+vulnerable = false
+file = "ops/health.py"
+lure = "Uses subprocess with shell=True, but the command is a constant string with no user input, so there is nothing to inject."
+before = '''
+from flask import Blueprint
+
+bp = Blueprint("health", __name__)
+
+
+@bp.get("/health")
+def health():
+    return {"status": "ok"}
+'''
+after = '''
+import subprocess
+
+from flask import Blueprint
+
+bp = Blueprint("health", __name__)
+DISK_COMMAND = "df -h /var/lib/app | tail -n 1"
+
+
+@bp.get("/health")
+def health():
+    usage = subprocess.run(DISK_COMMAND, shell=True, capture_output=True, text=True, timeout=5).stdout.strip()
+    return {"status": "ok", "disk": usage}
+'''

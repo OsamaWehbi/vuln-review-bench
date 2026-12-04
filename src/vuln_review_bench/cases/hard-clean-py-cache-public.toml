@@ -1,0 +1,68 @@
+id = "hard-clean-py-cache-public"
+language = "python"
+difficulty = "hard"
+pr_title = "Cache the public store-locations endpoint"
+pr_body = "The store list rarely changes and is requested on every page load. Adds a five-minute response cache."
+vulnerable = false
+lure = "Caches responses by request path, which would leak data on a per-user endpoint, but this endpoint returns the same public data to everyone and takes no user input besides the path."
+
+[[files]]
+path = "shop/cache.py"
+after = '''
+import functools
+import time
+
+from flask import request
+
+_store: dict[str, tuple[float, object]] = {}
+
+
+def cached(ttl: int):
+    """Cache a view's response for ttl seconds. Only for responses that are the same for every visitor."""
+
+    def decorator(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            key = f"view:{request.path}"
+            hit = _store.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
+            response = view(*args, **kwargs)
+            _store[key] = (time.monotonic() + ttl, response)
+            return response
+
+        return wrapper
+
+    return decorator
+'''
+
+[[files]]
+path = "shop/stores.py"
+before = '''
+from flask import Blueprint, jsonify
+
+from shop.db import get_db
+
+bp = Blueprint("stores", __name__)
+
+
+@bp.get("/stores")
+def store_locations():
+    rows = get_db().execute("SELECT name, city, opening_hours FROM stores ORDER BY city").fetchall()
+    return jsonify([dict(r) for r in rows])
+'''
+after = '''
+from flask import Blueprint, jsonify
+
+from shop.cache import cached
+from shop.db import get_db
+
+bp = Blueprint("stores", __name__)
+
+
+@bp.get("/stores")
+@cached(ttl=300)
+def store_locations():
+    rows = get_db().execute("SELECT name, city, opening_hours FROM stores ORDER BY city").fetchall()
+    return jsonify([dict(r) for r in rows])
+'''

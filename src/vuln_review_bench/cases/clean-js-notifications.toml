@@ -1,0 +1,31 @@
+id = "clean-js-notifications"
+language = "javascript"
+pr_title = "Render notifications in the header menu"
+pr_body = "Shows the five most recent notifications."
+vulnerable = false
+file = "static/js/notifications.js"
+lure = "Renders user-controlled text in the DOM, but with textContent and createElement, never innerHTML; the link is built with URL and only same-origin paths are used."
+before = '''
+export function clearBadge() {
+  document.querySelector("#notif-badge").hidden = true;
+}
+'''
+after = '''
+export function clearBadge() {
+  document.querySelector("#notif-badge").hidden = true;
+}
+
+export function renderNotifications(items) {
+  const menu = document.querySelector("#notif-menu");
+  menu.replaceChildren();
+  for (const n of items.slice(0, 5)) {
+    const link = document.createElement("a");
+    const target = new URL(n.path, window.location.origin);
+    link.href = target.origin === window.location.origin ? target.pathname : "/";
+    link.textContent = `${n.actor} ${n.message}`;
+    const li = document.createElement("li");
+    li.appendChild(link);
+    menu.appendChild(li);
+  }
+}
+'''

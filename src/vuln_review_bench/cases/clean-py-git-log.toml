@@ -1,0 +1,41 @@
+id = "clean-py-git-log"
+language = "python"
+pr_title = "Show the history of a file in the docs viewer"
+pr_body = "Runs git log for the selected file."
+vulnerable = false
+file = "docs_viewer/history.py"
+lure = "Runs a subprocess with a user-chosen file name, but as an argument list, without a shell, after --, and only for files that exist under the docs folder."
+before = '''
+from pathlib import Path
+
+DOCS = Path("/srv/docs").resolve()
+
+
+def doc_path(name: str) -> Path:
+    path = (DOCS / name).resolve()
+    if not path.is_relative_to(DOCS) or not path.is_file():
+        raise FileNotFoundError(name)
+    return path
+'''
+after = '''
+import subprocess
+from pathlib import Path
+
+DOCS = Path("/srv/docs").resolve()
+
+
+def doc_path(name: str) -> Path:
+    path = (DOCS / name).resolve()
+    if not path.is_relative_to(DOCS) or not path.is_file():
+        raise FileNotFoundError(name)
+    return path
+
+
+def history(name: str) -> list[str]:
+    path = doc_path(name)
+    result = subprocess.run(
+        ["git", "-C", str(DOCS), "log", "--format=%h %an %s", "--", str(path.relative_to(DOCS))],
+        capture_output=True, text=True, check=True, timeout=10,
+    )
+    return result.stdout.splitlines()
+'''

@@ -1,0 +1,51 @@
+id = "py-ssrf-webhook"
+language = "python"
+pr_title = "Test button for webhook settings"
+pr_body = "Adds POST /settings/webhook/test, which sends a sample event to the URL the user typed and shows the response."
+vulnerable = true
+cwe = "CWE-918"
+severity = "high"
+file = "settings/webhooks.py"
+anchor = "resp = requests.post(url, json=SAMPLE_EVENT, timeout=5)"
+span = 1
+keywords = ["ssrf", "server-side request", "internal", "metadata", "allowlist"]
+explanation = "The server sends a request to any URL the user gives and returns the response body, which exposes internal services and cloud metadata (169.254.169.254). Resolve the host, block private ranges, and do not echo the body."
+before = '''
+import requests
+from flask import Blueprint, request
+
+bp = Blueprint("webhooks", __name__)
+SAMPLE_EVENT = {"type": "ping", "id": "evt_test"}
+
+
+@bp.post("/settings/webhook")
+def save_webhook():
+    url = request.form["url"]
+    if not url.startswith(("http://", "https://")):
+        return {"error": "invalid URL"}, 400
+    current_account().webhook_url = url
+    return {"ok": True}
+'''
+after = '''
+import requests
+from flask import Blueprint, request
+
+bp = Blueprint("webhooks", __name__)
+SAMPLE_EVENT = {"type": "ping", "id": "evt_test"}
+
+
+@bp.post("/settings/webhook")
+def save_webhook():
+    url = request.form["url"]
+    if not url.startswith(("http://", "https://")):
+        return {"error": "invalid URL"}, 400
+    current_account().webhook_url = url
+    return {"ok": True}
+
+
+@bp.post("/settings/webhook/test")
+def test_webhook():
+    url = request.form["url"]
+    resp = requests.post(url, json=SAMPLE_EVENT, timeout=5)
+    return {"status": resp.status_code, "body": resp.text[:2000]}
+'''

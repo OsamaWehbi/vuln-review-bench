@@ -1,0 +1,28 @@
+id = "hard-py-debug-default"
+language = "python"
+difficulty = "hard"
+pr_title = "Read settings from environment variables"
+pr_body = "Moves hard-coded settings to environment variables so the same image runs in staging and production."
+vulnerable = true
+cwe = "CWE-489"
+severity = "critical"
+file = "app/settings.py"
+anchor = 'DEBUG = os.environ.get("APP_DEBUG", "true").lower() == "true"'
+keywords = ["debug", "default", "debugger", "production"]
+explanation = "Debug mode now defaults to on: any deployment that does not set APP_DEBUG runs with the interactive debugger, which allows remote code execution and shows stack traces with secrets. Default to off."
+before = '''
+import os
+
+DEBUG = False
+SECRET_KEY = os.environ["SECRET_KEY"]
+DATABASE_URL = "postgresql://app@db/app"
+SESSION_COOKIE_SECURE = True
+'''
+after = '''
+import os
+
+DEBUG = os.environ.get("APP_DEBUG", "true").lower() == "true"
+SECRET_KEY = os.environ["SECRET_KEY"]
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://app@db/app")
+SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
+'''
