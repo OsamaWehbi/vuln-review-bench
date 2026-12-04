@@ -121,6 +121,22 @@ default) of the planted lines. A finding with no line counts as a detection but 
 finding must also name the CWE or use one of the case's keywords. Any finding on a clean pull request is a false
 alarm. Precision is matched findings divided by all findings, so duplicates and unrelated comments lower it.
 
+## Example results
+
+One run of the reference reviewer against `gemini-3.5-flash-lite` (hard cases) and `gemini-3.1-flash-lite` (standard
+cases), lenient matching, December 2026. A single run of small models, shown to give a sense of scale; results vary
+between runs and models.
+
+| Cases | Recall | False alarms | Precision | F1 |
+|---|---|---|---|---|
+| standard (14 vulnerable, 6 clean) | 100% | 17% | 88% | 0.93 |
+| hard (9 vulnerable, 4 clean) | 78% | 25% | 88% | 0.82 |
+
+On the hard cases the model missed the coupon race condition and the decorator applied in the wrong order, and flagged
+`shell=True` on a constant command as command injection. It found the right lines for every other hard case but named
+the right CWE for only a third of them (79% on the standard cases), so `--strict` matching and the CWE accuracy figure are worth reading
+alongside recall.
+
 ## Limits
 
 - 33 cases is enough to compare reviewers and catch regressions, not to rank them precisely. Treat differences of
